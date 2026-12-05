@@ -134,13 +134,14 @@
     <label>២. នាំចូល .SRT ឬបន្ថែមអត្ថបទ</label>
     <input type="file" id="srt-input" accept=".srt,.txt" />
     <div class="row-2">
+      <button class="btn b-gh" onclick="addLine()">➕ បន្ថែមជួរអត្ថបទ</button>
       <button class="btn b-am" onclick="translateAll()">🌐 បកប្រែខ្មែរ</button>
-      <button class="btn b-vi" onclick="speakAll()">🎙 បង្កើតសំឡេង</button>
     </div>
     <div class="row-2">
+      <button class="btn b-vi" onclick="speakAll()">🎙 បង្កើតសំឡេង</button>
       <button class="btn b-em" id="dub-btn" onclick="toggleDub()">🔊 សំឡេងខ្មែរ: ON</button>
-      <button class="btn b-cy" onclick="downloadSrt()">⬇ ទាញយក .SRT</button>
     </div>
+    <button class="btn b-cy" onclick="downloadSrt()">⬇ ទាញយក .SRT</button>
   </div>
 
   <div class="card">
@@ -205,6 +206,23 @@
       st("នាំចូល SRT បាន " + segs.length + " ជួរ!");
     });
 
+    function addLine() {
+      const lastEnd = segs.length ? segs[segs.length - 1].end : 0;
+      const start = Math.round(lastEnd * 10) / 10;
+      const end = Math.round((start + 3) * 10) / 10;
+      segs.push({
+        id: segs.length + 1,
+        start,
+        end,
+        timeLabel: `00:00:${String(Math.floor(start)).padStart(2,"0")},000 --> 00:00:${String(Math.floor(end)).padStart(2,"0")},000`,
+        orig: "Hello, welcome to KhmerDub Studio!",
+        km: "",
+        audioData: null,
+      });
+      render();
+      st("បានបន្ថែមជួរ #" + segs.length + " (អាចកែអត្ថបទរួចចុចបកប្រែ)");
+    }
+
     function render() {
       const list = document.getElementById("srt-list");
       list.innerHTML = segs
@@ -212,7 +230,7 @@
           (s, i) => `
         <div class="srt-item">
           <div class="srt-time">#${s.id} • ${s.timeLabel}</div>
-          <div class="srt-orig">${s.orig}</div>
+          <input type="text" value="${(s.orig || "").replace(/"/g, "&quot;")}" onchange="segs[${i}].orig=this.value" placeholder="អត្ថបទដើម..." />
           <input type="text" value="${(s.km || "").replace(/"/g, "&quot;")}" onchange="segs[${i}].km=this.value" placeholder="អត្ថបទខ្មែរ..." />
           <button class="btn b-gh" style="padding:6px;margin-top:6px;font-size:12px;" onclick="playLine(${i})">🔊 ស្តាប់ជួរនេះ</button>
         </div>`
@@ -221,47 +239,69 @@
     }
 
     function translateAll() {
-      if (!segs.length) return st("សូមនាំចូល .SRT ជាមុនសិន!");
+      if (!segs.length) return st("សូមចុច «➕ បន្ថែមជួរអត្ថបទ» ឬនាំចូល .SRT ជាមុន!");
       st("កំពុងបកប្រែទៅជាភាសាខ្មែរ...");
       setTimeout(() => {
+        let ok = 0;
         for (let i = 0; i < segs.length; i++) {
           if (window.KhmerBridge && KhmerBridge.translateKm) {
-            segs[i].km = KhmerBridge.translateKm(segs[i].orig);
+            const out = KhmerBridge.translateKm(segs[i].orig);
+            if (out && !out.startsWith("ERR:")) {
+              segs[i].km = out;
+              ok++;
+            } else {
+              st("កំហុស Internet: " + out);
+            }
           }
         }
         render();
-        st("បកប្រែជាភាសាខ្មែររួចរាល់!");
-      }, 50);
+        if (ok > 0) st("បកប្រែបាន " + ok + " ជួរ!");
+      }, 60);
     }
 
     function speakAll() {
-      if (!segs.length) return st("សូមបកប្រែជាមុនសិន!");
+      if (!segs.length) return st("សូមបន្ថែមអត្ថបទ ឬបកប្រែជាមុន!");
       st("កំពុងបង្កើតសំឡេងខ្មែរ...");
       setTimeout(() => {
+        let ok = 0;
         for (let i = 0; i < segs.length; i++) {
           const txt = segs[i].km || segs[i].orig;
           if (window.KhmerBridge && KhmerBridge.ttsKmBase64) {
             const b64 = KhmerBridge.ttsKmBase64(txt);
-            if (b64) segs[i].audioData = "data:audio/mpeg;base64," + b64;
+            if (b64) {
+              segs[i].audioData = "data:audio/mpeg;base64," + b64;
+              ok++;
+            }
           }
         }
         player.muted = dubOn;
-        st("បង្កើតសំឡេងខ្មែររួចរាល់! ចុច Play វីដេអូដើម្បីស្តាប់។");
-      }, 50);
+        if (ok > 0) {
+          st("បង្កើតសំឡេងបាន " + ok + " ជួរ! ចុច Play ឬ 🔊 ស្តាប់ជួរនេះ។");
+        } else {
+          st("ប្រើសំឡេង Android Native TTS (ចុច 🔊 ស្តាប់ជួរនេះ)។");
+        }
+      }, 60);
     }
 
     function playLine(i) {
       const txt = segs[i].km || segs[i].orig;
       if (segs[i].audioData) {
         dubAudio.src = segs[i].audioData;
-        dubAudio.play();
-      } else if (window.KhmerBridge && KhmerBridge.ttsKmBase64) {
+        dubAudio.play().catch(() => {});
+        return;
+      }
+      if (window.KhmerBridge && KhmerBridge.ttsKmBase64) {
         const b64 = KhmerBridge.ttsKmBase64(txt);
         if (b64) {
           segs[i].audioData = "data:audio/mpeg;base64," + b64;
           dubAudio.src = segs[i].audioData;
-          dubAudio.play();
+          dubAudio.play().catch(() => {});
+          return;
         }
+      }
+      if (window.KhmerBridge && KhmerBridge.speakNative) {
+        const spoke = KhmerBridge.speakNative(txt);
+        if (!spoke) st("ទូរស័ព្ទមិនទាន់មានសំឡេងខ្មែរទេ (សូមបើក Internet)។");
       }
     }
 

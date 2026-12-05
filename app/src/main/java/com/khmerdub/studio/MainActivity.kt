@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
@@ -25,12 +26,15 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
     private lateinit var urlInput: EditText
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -51,6 +55,13 @@ class MainActivity : AppCompatActivity() {
         filePathCallback = null
     }
 
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val res = tts?.setLanguage(Locale("km", "KH"))
+            ttsReady = res != TextToSpeech.LANG_MISSING_DATA && res != TextToSpeech.LANG_NOT_SUPPORTED
+        }
+    }
+
     inner class KhmerBridge {
         @JavascriptInterface
         fun translateKm(text: String): String {
@@ -58,9 +69,9 @@ class MainActivity : AppCompatActivity() {
                 val q = URLEncoder.encode(text, "UTF-8")
                 val api = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=km&dt=t&q=$q"
                 val conn = URL(api).openConnection() as HttpURLConnection
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                conn.connectTimeout = 10000
-                conn.readTimeout = 10000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                conn.connectTimeout = 12000
+                conn.readTimeout = 12000
                 val body = conn.inputStream.bufferedReader().readText()
                 val arr = JSONArray(body).getJSONArray(0)
                 val sb = StringBuilder()
@@ -68,25 +79,36 @@ class MainActivity : AppCompatActivity() {
                     sb.append(arr.getJSONArray(i).getString(0))
                 }
                 sb.toString().trim()
-            } catch (_: Exception) {
-                text
+            } catch (e: Exception) {
+                "ERR:${e.message}"
             }
         }
 
         @JavascriptInterface
         fun ttsKmBase64(text: String): String {
             return try {
-                val q = URLEncoder.encode(text.take(200), "UTF-8")
+                val q = URLEncoder.encode(text.take(180), "UTF-8")
                 val api = "https://translate.google.com/translate_tts?ie=UTF-8&tl=km&client=tw-ob&q=$q"
                 val conn = URL(api).openConnection() as HttpURLConnection
-                conn.setRequestProperty("User-Agent", "Mozilla/5.0")
-                conn.connectTimeout = 10000
-                conn.readTimeout = 10000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                conn.setRequestProperty("Referer", "https://translate.google.com/")
+                conn.connectTimeout = 12000
+                conn.readTimeout = 12000
+                if (conn.responseCode != 200) return ""
                 val bytes = conn.inputStream.readBytes()
-                Base64.encodeToString(bytes, Base64.NO_WRAP)
+                if (bytes.isEmpty()) "" else Base64.encodeToString(bytes, Base64.NO_WRAP)
             } catch (_: Exception) {
                 ""
             }
+        }
+
+        @JavascriptInterface
+        fun speakNative(text: String): Boolean {
+            if (ttsReady && tts != null) {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "kd_${System.currentTimeMillis()}")
+                return true
+            }
+            return false
         }
 
         @JavascriptInterface
@@ -100,10 +122,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this, this)
 
-        val prefs = getSharedPreferences("khmerdub_prefs", Context.MODE_PRIVATE)
         val defaultUrl = "file:///android_asset/index.html"
-        val savedUrl = prefs.getString("server_url", defaultUrl) ?: defaultUrl
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -117,7 +138,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         urlInput = EditText(this).apply {
-            setText(savedUrl)
+            setText(defaultUrl)
             hint = "http://127.0.0.1:8765"
             setTextColor(0xFFF1F5F9.toInt())
             setHintTextColor(0xFF94A3B8.toInt())
@@ -169,9 +190,15 @@ class MainActivity : AppCompatActivity() {
             ): Boolean {
                 filePathCallback?.onReceiveValue(null)
                 filePathCallback = callback
-                val intent = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                val acceptTypes = params?.acceptTypes
+                val mime = if (!acceptTypes.isNullOrEmpty() && acceptTypes[0].isNotBlank()) {
+                    if (acceptTypes[0].contains("video")) "video/*" else "*/*"
+                } else {
+                    "*/*"
+                }
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
+                    type = mime
                 }
                 fileChooserLauncher.launch(intent)
                 return true
@@ -193,13 +220,11 @@ class MainActivity : AppCompatActivity() {
 
         homeBtn.setOnClickListener {
             urlInput.setText(defaultUrl)
-            prefs.edit().putString("server_url", defaultUrl).apply()
             webView.loadUrl(defaultUrl)
         }
 
         connectBtn.setOnClickListener {
             val target = urlInput.text.toString().trim()
-            prefs.edit().putString("server_url", target).apply()
             webView.loadUrl(target)
         }
 
@@ -207,7 +232,12 @@ class MainActivity : AppCompatActivity() {
         root.addView(webView)
         setContentView(root)
 
-        webView.loadUrl(savedUrl)
+        webView.loadUrl(defaultUrl)
+    }
+
+    override fun onDestroy() {
+        tts?.shutdown()
+        super.onDestroy()
     }
 
     @Deprecated("Deprecated in Java")
