@@ -16,9 +16,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -31,7 +28,6 @@ import java.util.Locale
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
-    private lateinit var urlInput: EditText
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -110,64 +106,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             return false
         }
-
-        @JavascriptInterface
-        fun openLocalService(localUrl: String) {
-            runOnUiThread {
-                urlInput.setText(localUrl)
-                webView.loadUrl(localUrl)
-            }
-        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         tts = TextToSpeech(this, this)
 
-        val defaultUrl = "file:///android_asset/index.html"
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF070A11.toInt())
-        }
-
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(16, 10, 16, 10)
-            setBackgroundColor(0xFF0E131F.toInt())
-        }
-
-        urlInput = EditText(this).apply {
-            setText(defaultUrl)
-            hint = "http://127.0.0.1:8765"
-            setTextColor(0xFFF1F5F9.toInt())
-            setHintTextColor(0xFF94A3B8.toInt())
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val homeBtn = Button(this).apply {
-            text = "App"
-            setBackgroundColor(0xFF1E293B.toInt())
-            setTextColor(0xFFF1F5F9.toInt())
-        }
-
-        val connectBtn = Button(this).apply {
-            text = "Go"
-            setBackgroundColor(0xFF10B981.toInt())
-            setTextColor(0xFF041510.toInt())
-        }
-
-        bar.addView(homeBtn)
-        bar.addView(urlInput)
-        bar.addView(connectBtn)
-
         webView = WebView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
             setBackgroundColor(0xFF070A11.toInt())
         }
 
@@ -218,21 +163,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             Toast.makeText(this, "កំពុងទាញយកទៅ Downloads...", Toast.LENGTH_SHORT).show()
         }
 
-        homeBtn.setOnClickListener {
-            urlInput.setText(defaultUrl)
-            webView.loadUrl(defaultUrl)
-        }
-
-        connectBtn.setOnClickListener {
-            val target = urlInput.text.toString().trim()
-            webView.loadUrl(target)
-        }
-
-        root.addView(bar)
-        root.addView(webView)
-        setContentView(root)
-
-        webView.loadUrl(defaultUrl)
+        setContentView(webView)
+        webView.loadUrl("file:///android_asset/index.html")
     }
 
     override fun onDestroy() {

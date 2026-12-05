@@ -11,8 +11,8 @@ android {
         applicationId = "com.khmerdub.studio"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.3"
+        versionCode = 3
+        versionName = "1.0.4"
     }
 
     buildTypes {
