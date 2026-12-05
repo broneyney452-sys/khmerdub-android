@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -24,10 +27,20 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+        run: |
+          gradle assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk KhmerDub-Studio-v1.0.2.apk
 
-      - name: Upload KhmerDub Studio APK
+      - name: Upload KhmerDub Studio APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: KhmerDub-Studio-Android-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: KhmerDub-Studio-v1.0.2.apk
+
+      - name: Publish Direct APK Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.2
+          name: KhmerDub Studio Android v1.0.2
+          files: KhmerDub-Studio-v1.0.2.apk
+          prerelease: false
