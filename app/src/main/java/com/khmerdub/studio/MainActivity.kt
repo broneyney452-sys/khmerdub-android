@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.util.Base64
+import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -19,6 +21,10 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 
 class MainActivity : AppCompatActivity() {
 
@@ -45,11 +51,59 @@ class MainActivity : AppCompatActivity() {
         filePathCallback = null
     }
 
+    inner class KhmerBridge {
+        @JavascriptInterface
+        fun translateKm(text: String): String {
+            return try {
+                val q = URLEncoder.encode(text, "UTF-8")
+                val api = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=km&dt=t&q=$q"
+                val conn = URL(api).openConnection() as HttpURLConnection
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                val body = conn.inputStream.bufferedReader().readText()
+                val arr = JSONArray(body).getJSONArray(0)
+                val sb = StringBuilder()
+                for (i in 0 until arr.length()) {
+                    sb.append(arr.getJSONArray(i).getString(0))
+                }
+                sb.toString().trim()
+            } catch (_: Exception) {
+                text
+            }
+        }
+
+        @JavascriptInterface
+        fun ttsKmBase64(text: String): String {
+            return try {
+                val q = URLEncoder.encode(text.take(200), "UTF-8")
+                val api = "https://translate.google.com/translate_tts?ie=UTF-8&tl=km&client=tw-ob&q=$q"
+                val conn = URL(api).openConnection() as HttpURLConnection
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0")
+                conn.connectTimeout = 10000
+                conn.readTimeout = 10000
+                val bytes = conn.inputStream.readBytes()
+                Base64.encodeToString(bytes, Base64.NO_WRAP)
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun openLocalService(localUrl: String) {
+            runOnUiThread {
+                urlInput.setText(localUrl)
+                webView.loadUrl(localUrl)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("khmerdub_prefs", Context.MODE_PRIVATE)
-        val savedUrl = prefs.getString("server_url", "http://192.168.1.100:8765") ?: "http://192.168.1.100:8765"
+        val defaultUrl = "file:///android_asset/index.html"
+        val savedUrl = prefs.getString("server_url", defaultUrl) ?: defaultUrl
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -58,25 +112,32 @@ class MainActivity : AppCompatActivity() {
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(16, 12, 16, 12)
+            setPadding(16, 10, 16, 10)
             setBackgroundColor(0xFF0E131F.toInt())
         }
 
         urlInput = EditText(this).apply {
             setText(savedUrl)
-            hint = "http://192.168.x.x:8765"
+            hint = "http://127.0.0.1:8765"
             setTextColor(0xFFF1F5F9.toInt())
             setHintTextColor(0xFF94A3B8.toInt())
-            textSize = 13f
+            textSize = 12f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        val homeBtn = Button(this).apply {
+            text = "App"
+            setBackgroundColor(0xFF1E293B.toInt())
+            setTextColor(0xFFF1F5F9.toInt())
+        }
+
         val connectBtn = Button(this).apply {
-            text = "ភ្ជាប់"
+            text = "Go"
             setBackgroundColor(0xFF10B981.toInt())
             setTextColor(0xFF041510.toInt())
         }
 
+        bar.addView(homeBtn)
         bar.addView(urlInput)
         bar.addView(connectBtn)
 
@@ -93,10 +154,12 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             allowFileAccess = true
+            allowContentAccess = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
 
+        webView.addJavascriptInterface(KhmerBridge(), "KhmerBridge")
         webView.webViewClient = WebViewClient()
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
@@ -126,6 +189,12 @@ class MainActivity : AppCompatActivity() {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
             Toast.makeText(this, "កំពុងទាញយកទៅ Downloads...", Toast.LENGTH_SHORT).show()
+        }
+
+        homeBtn.setOnClickListener {
+            urlInput.setText(defaultUrl)
+            prefs.edit().putString("server_url", defaultUrl).apply()
+            webView.loadUrl(defaultUrl)
         }
 
         connectBtn.setOnClickListener {

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KhmerDub Studio Mobile</title>
+  <style>
+    :root {
+      --bg: #070a11;
+      --card: #0e131f;
+      --elev: #141b2d;
+      --border: rgba(255,255,255,0.1);
+      --em: #10b981;
+      --cy: #06b6d4;
+      --am: #f59e0b;
+      --vi: #8b5cf6;
+      --txt: #f1f5f9;
+      --mut: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--txt);
+      font-family: system-ui, -apple-system, sans-serif;
+      padding: 10px;
+      font-size: 14px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    .brand { font-weight: 700; font-size: 15px; color: var(--em); }
+    .pill {
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(6,182,212,0.15);
+      color: #67e8f9;
+      border: 1px solid rgba(6,182,212,0.4);
+      cursor: pointer;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .video-wrap {
+      position: relative;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    video { width: 100%; max-height: 230px; display: block; }
+    .sub-overlay {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 90%;
+      background: rgba(0,0,0,0.72);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+      pointer-events: none;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      color: #fff;
+      margin-top: 8px;
+    }
+    .b-em { background: var(--em); color: #041510; }
+    .b-am { background: var(--am); color: #1c1002; }
+    .b-vi { background: var(--vi); }
+    .b-cy { background: var(--cy); color: #041318; }
+    .b-gh { background: var(--elev); border: 1px solid var(--border); color: var(--txt); }
+    input[type="file"], input[type="text"], textarea {
+      width: 100%;
+      background: var(--elev);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--txt);
+      padding: 8px 10px;
+      font-size: 13px;
+      margin-top: 6px;
+    }
+    .srt-item {
+      background: var(--elev);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px;
+      margin-top: 8px;
+    }
+    .srt-time { font-size: 11px; color: var(--cy); font-family: monospace; }
+    .srt-orig { font-size: 12.5px; color: var(--mut); margin: 4px 0; }
+    #status { font-size: 12.5px; color: #67e8f9; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">🎬 KhmerDub Phone</div>
+    <button class="pill" onclick="switchToLocalService()">🔌 Local Service</button>
+  </div>
+
+  <div class="card">
+    <label>១. ជ្រើសរើសវីដេអូពីទូរស័ព្ទ</label>
+    <input type="file" id="vid-input" accept="video/*" />
+    <div class="video-wrap">
+      <video id="player" controls playsinline></video>
+      <div class="sub-overlay" id="sub-overlay">អក្សររត់ខ្មែរ</div>
+    </div>
+    <div id="status">រួចរាល់! ប្រើ Internet លើទូរស័ព្ទដោយផ្ទាល់ (គ្មាន API Key)</div>
+  </div>
+
+  <div class="card">
+    <label>២. នាំចូល .SRT ឬបន្ថែមអត្ថបទ</label>
+    <input type="file" id="srt-input" accept=".srt,.txt" />
+    <div class="row-2">
+      <button class="btn b-am" onclick="translateAll()">🌐 បកប្រែខ្មែរ</button>
+      <button class="btn b-vi" onclick="speakAll()">🎙 បង្កើតសំឡេង</button>
+    </div>
+    <div class="row-2">
+      <button class="btn b-em" id="dub-btn" onclick="toggleDub()">🔊 សំឡេងខ្មែរ: ON</button>
+      <button class="btn b-cy" onclick="downloadSrt()">⬇ ទាញយក .SRT</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="font-weight:700;margin-bottom:4px;">តារាងអត្ថបទ (SRT)</div>
+    <div id="srt-list">
+      <div style="color:var(--mut);font-size:12.5px;padding:10px 0;">មិនទាន់មាន SRT ទេ — សូមជ្រើសរើសឯកសារ .SRT ឬចុច Local Service (127.0.0.1:8765)</div>
+    </div>
+  </div>
+
+  <audio id="dub-audio"></audio>
+
+  <script>
+    let segs = [];
+    let dubOn = true;
+    let lastSpokenIdx = -1;
+    const player = document.getElementById("player");
+    const dubAudio = document.getElementById("dub-audio");
+    const st = (m) => (document.getElementById("status").textContent = m);
+
+    function switchToLocalService() {
+      if (window.KhmerBridge && KhmerBridge.openLocalService) {
+        KhmerBridge.openLocalService("http://127.0.0.1:8765");
+      } else {
+        window.location.href = "http://127.0.0.1:8765";
+      }
+    }
+
+    document.getElementById("vid-input").addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      player.src = URL.createObjectURL(f);
+      st("បានផ្ទុកវីដេអូ: " + f.name);
+    });
+
+    function toSec(ts) {
+      const p = ts.trim().replace(",", ".").split(":");
+      return parseInt(p[0], 10) * 3600 + parseInt(p[1], 10) * 60 + parseFloat(p[2]);
+    }
+
+    document.getElementById("srt-input").addEventListener("change", async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const text = await f.text();
+      const blocks = text.replace(/\r\n/g, "\n").split("\n\n").filter((b) => b.trim());
+      segs = [];
+      blocks.forEach((b, i) => {
+        const lines = b.split("\n");
+        const ti = lines.findIndex((l) => l.includes("-->"));
+        if (ti === -1) return;
+        const [s, en] = lines[ti].split("-->");
+        segs.push({
+          id: i + 1,
+          start: toSec(s),
+          end: toSec(en),
+          timeLabel: lines[ti].trim(),
+          orig: lines.slice(ti + 1).join(" ").trim(),
+          km: "",
+          audioData: null,
+        });
+      });
+      render();
+      st("នាំចូល SRT បាន " + segs.length + " ជួរ!");
+    });
+
+    function render() {
+      const list = document.getElementById("srt-list");
+      list.innerHTML = segs
+        .map(
+          (s, i) => `
+        <div class="srt-item">
+          <div class="srt-time">#${s.id} • ${s.timeLabel}</div>
+          <div class="srt-orig">${s.orig}</div>
+          <input type="text" value="${(s.km || "").replace(/"/g, "&quot;")}" onchange="segs[${i}].km=this.value" placeholder="អត្ថបទខ្មែរ..." />
+          <button class="btn b-gh" style="padding:6px;margin-top:6px;font-size:12px;" onclick="playLine(${i})">🔊 ស្តាប់ជួរនេះ</button>
+        </div>`
+        )
+        .join("");
+    }
+
+    function translateAll() {
+      if (!segs.length) return st("សូមនាំចូល .SRT ជាមុនសិន!");
+      st("កំពុងបកប្រែទៅជាភាសាខ្មែរ...");
+      setTimeout(() => {
+        for (let i = 0; i < segs.length; i++) {
+          if (window.KhmerBridge && KhmerBridge.translateKm) {
+            segs[i].km = KhmerBridge.translateKm(segs[i].orig);
+          }
+        }
+        render();
+        st("បកប្រែជាភាសាខ្មែររួចរាល់!");
+      }, 50);
+    }
+
+    function speakAll() {
+      if (!segs.length) return st("សូមបកប្រែជាមុនសិន!");
+      st("កំពុងបង្កើតសំឡេងខ្មែរ...");
+      setTimeout(() => {
+        for (let i = 0; i < segs.length; i++) {
+          const txt = segs[i].km || segs[i].orig;
+          if (window.KhmerBridge && KhmerBridge.ttsKmBase64) {
+            const b64 = KhmerBridge.ttsKmBase64(txt);
+            if (b64) segs[i].audioData = "data:audio/mpeg;base64," + b64;
+          }
+        }
+        player.muted = dubOn;
+        st("បង្កើតសំឡេងខ្មែររួចរាល់! ចុច Play វីដេអូដើម្បីស្តាប់។");
+      }, 50);
+    }
+
+    function playLine(i) {
+      const txt = segs[i].km || segs[i].orig;
+      if (segs[i].audioData) {
+        dubAudio.src = segs[i].audioData;
+        dubAudio.play();
+      } else if (window.KhmerBridge && KhmerBridge.ttsKmBase64) {
+        const b64 = KhmerBridge.ttsKmBase64(txt);
+        if (b64) {
+          segs[i].audioData = "data:audio/mpeg;base64," + b64;
+          dubAudio.src = segs[i].audioData;
+          dubAudio.play();
+        }
+      }
+    }
+
+    function toggleDub() {
+      dubOn = !dubOn;
+      player.muted = dubOn;
+      document.getElementById("dub-btn").textContent = dubOn ? "🔊 សំឡេងខ្មែរ: ON" : "🔇 សំឡេងខ្មែរ: OFF";
+    }
+
+    player.addEventListener("timeupdate", () => {
+      const t = player.currentTime || 0;
+      const idx = segs.findIndex((s) => t >= s.start && t <= s.end);
+      const ov = document.getElementById("sub-overlay");
+      if (idx !== -1) {
+        ov.textContent = segs[idx].km || segs[idx].orig;
+        ov.style.opacity = "1";
+        if (dubOn && idx !== lastSpokenIdx && segs[idx].audioData) {
+          lastSpokenIdx = idx;
+          dubAudio.src = segs[idx].audioData;
+          dubAudio.play().catch(() => {});
+        }
+      } else {
+        ov.style.opacity = "0";
+      }
+    });
+
+    function downloadSrt() {
+      if (!segs.length) return;
+      const out = segs.map((s) => `${s.id}\n${s.timeLabel}\n${s.km || s.orig}\n`).join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([out], { type: "text/plain" }));
+      a.download = "khmer_subtitles.srt";
+      a.click();
+    }
+  </script>
+</body>
+</html>
