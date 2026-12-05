@@ -20,6 +20,8 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -105,6 +107,75 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return true
             }
             return false
+        }
+
+        @JavascriptInterface
+        fun translateGemini(text: String, apiKey: String, model: String): String {
+            return try {
+                val m = if (model.isBlank()) "gemini-2.5-flash" else model.trim()
+                val url = "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent?key=${apiKey.trim()}"
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 15000
+                val prompt = "Translate into natural Khmer. Output ONLY the Khmer translation:\n\n$text"
+                val body = JSONObject().put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject().put(
+                            "parts",
+                            JSONArray().put(JSONObject().put("text", prompt))
+                        )
+                    )
+                ).toString()
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
+                val resp = conn.inputStream.bufferedReader().readText()
+                JSONObject(resp)
+                    .getJSONArray("candidates")
+                    .getJSONObject(0)
+                    .getJSONObject("content")
+                    .getJSONArray("parts")
+                    .getJSONObject(0)
+                    .getString("text")
+                    .trim()
+            } catch (e: Exception) {
+                "ERR:${e.message}"
+            }
+        }
+
+        @JavascriptInterface
+        fun translateOpenAI(text: String, baseUrl: String, model: String, apiKey: String): String {
+            return try {
+                val url = baseUrl.trim().trimEnd('/') + "/chat/completions"
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json")
+                if (apiKey.isNotBlank()) {
+                    conn.setRequestProperty("Authorization", "Bearer ${apiKey.trim()}")
+                }
+                conn.doOutput = true
+                conn.connectTimeout = 15000
+                conn.readTimeout = 15000
+                val msgs = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", "Translate into natural Khmer. Output ONLY the Khmer translation."))
+                    .put(JSONObject().put("role", "user").put("content", text))
+                val body = JSONObject()
+                    .put("model", if (model.isBlank()) "gpt-4o-mini" else model.trim())
+                    .put("messages", msgs)
+                    .toString()
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(body) }
+                val resp = conn.inputStream.bufferedReader().readText()
+                JSONObject(resp)
+                    .getJSONArray("choices")
+                    .getJSONObject(0)
+                    .getJSONObject("message")
+                    .getString("content")
+                    .trim()
+            } catch (e: Exception) {
+                "ERR:${e.message}"
+            }
         }
     }
 

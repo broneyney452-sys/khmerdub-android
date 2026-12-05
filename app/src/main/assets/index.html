@@ -92,7 +92,7 @@
     .b-vi { background: var(--vi); }
     .b-cy { background: var(--cy); color: #041318; }
     .b-gh { background: var(--elev); border: 1px solid var(--border); color: var(--txt); }
-    input[type="file"], input[type="text"], textarea {
+    input[type="file"], input[type="text"], input[type="password"], select, textarea {
       width: 100%;
       background: var(--elev);
       border: 1px solid var(--border);
@@ -101,6 +101,25 @@
       padding: 8px 10px;
       font-size: 13px;
       margin-top: 6px;
+    }
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.75);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 50;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
     }
     .srt-item {
       background: var(--elev);
@@ -117,7 +136,7 @@
 <body>
   <div class="topbar">
     <div class="brand">🎬 KhmerDub Studio</div>
-    <span class="pill">Mobile v1.0.4</span>
+    <button class="pill" onclick="openSettings()">⚙️ API Settings</button>
   </div>
 
   <div class="card">
@@ -152,6 +171,36 @@
   </div>
 
   <audio id="dub-audio"></audio>
+
+  <div class="modal-bg" id="set-modal">
+    <div class="modal-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <b>⚙️ ការកំណត់ API Key</b>
+        <button class="pill" onclick="closeSettings()">✕</button>
+      </div>
+      <label>ម៉ាស៊ីនបកប្រែ (Provider)</label>
+      <select id="cfg-prov" onchange="toggleProvFields()">
+        <option value="free">Google Free (គ្មាន API Key)</option>
+        <option value="gemini">Google AI Studio (Gemini Key)</option>
+        <option value="openai">OpenAI / OpenRouter / Groq</option>
+      </select>
+      <div id="box-gemini" style="display:none;margin-top:8px;">
+        <label>Gemini Model</label>
+        <input type="text" id="cfg-gmodel" value="gemini-2.5-flash" />
+        <label style="display:block;margin-top:6px;">Gemini API Key</label>
+        <input type="password" id="cfg-gkey" placeholder="AIzaSy..." />
+      </div>
+      <div id="box-openai" style="display:none;margin-top:8px;">
+        <label>Base URL</label>
+        <input type="text" id="cfg-ourl" value="https://openrouter.ai/api/v1" />
+        <label style="display:block;margin-top:6px;">Model Name</label>
+        <input type="text" id="cfg-omodel" value="google/gemini-2.5-flash" />
+        <label style="display:block;margin-top:6px;">API Key</label>
+        <input type="password" id="cfg-okey" placeholder="sk-..." />
+      </div>
+      <button class="btn b-em" onclick="saveSettings()">💾 រក្សាទុក (Save)</button>
+    </div>
+  </div>
 
   <script>
     let segs = [];
@@ -238,20 +287,58 @@
         .join("");
     }
 
+    let cfg = JSON.parse(localStorage.getItem("kd_cfg") || '{"prov":"free","gmodel":"gemini-2.5-flash","gkey":"","ourl":"https://openrouter.ai/api/v1","omodel":"google/gemini-2.5-flash","okey":""}');
+
+    function openSettings() {
+      document.getElementById("cfg-prov").value = cfg.prov || "free";
+      document.getElementById("cfg-gmodel").value = cfg.gmodel || "gemini-2.5-flash";
+      document.getElementById("cfg-gkey").value = cfg.gkey || "";
+      document.getElementById("cfg-ourl").value = cfg.ourl || "https://openrouter.ai/api/v1";
+      document.getElementById("cfg-omodel").value = cfg.omodel || "google/gemini-2.5-flash";
+      document.getElementById("cfg-okey").value = cfg.okey || "";
+      toggleProvFields();
+      document.getElementById("set-modal").classList.add("open");
+    }
+    function closeSettings() { document.getElementById("set-modal").classList.remove("open"); }
+    function toggleProvFields() {
+      const p = document.getElementById("cfg-prov").value;
+      document.getElementById("box-gemini").style.display = p === "gemini" ? "block" : "none";
+      document.getElementById("box-openai").style.display = p === "openai" ? "block" : "none";
+    }
+    function saveSettings() {
+      cfg = {
+        prov: document.getElementById("cfg-prov").value,
+        gmodel: document.getElementById("cfg-gmodel").value,
+        gkey: document.getElementById("cfg-gkey").value,
+        ourl: document.getElementById("cfg-ourl").value,
+        omodel: document.getElementById("cfg-omodel").value,
+        okey: document.getElementById("cfg-okey").value,
+      };
+      localStorage.setItem("kd_cfg", JSON.stringify(cfg));
+      closeSettings();
+      st("បានរក្សាទុក API Settings (" + cfg.prov + ")!");
+    }
+
     function translateAll() {
       if (!segs.length) return st("សូមចុច «➕ បន្ថែមជួរអត្ថបទ» ឬនាំចូល .SRT ជាមុន!");
-      st("កំពុងបកប្រែទៅជាភាសាខ្មែរ...");
+      st("កំពុងបកប្រែទៅជាភាសាខ្មែរ (" + cfg.prov + ")...");
       setTimeout(() => {
         let ok = 0;
         for (let i = 0; i < segs.length; i++) {
-          if (window.KhmerBridge && KhmerBridge.translateKm) {
-            const out = KhmerBridge.translateKm(segs[i].orig);
-            if (out && !out.startsWith("ERR:")) {
-              segs[i].km = out;
-              ok++;
-            } else {
-              st("កំហុស Internet: " + out);
-            }
+          if (!window.KhmerBridge) break;
+          let out = "";
+          if (cfg.prov === "gemini" && KhmerBridge.translateGemini) {
+            out = KhmerBridge.translateGemini(segs[i].orig, cfg.gkey, cfg.gmodel);
+          } else if (cfg.prov === "openai" && KhmerBridge.translateOpenAI) {
+            out = KhmerBridge.translateOpenAI(segs[i].orig, cfg.ourl, cfg.omodel, cfg.okey);
+          } else if (KhmerBridge.translateKm) {
+            out = KhmerBridge.translateKm(segs[i].orig);
+          }
+          if (out && !out.startsWith("ERR:")) {
+            segs[i].km = out;
+            ok++;
+          } else {
+            st("កំហុស: " + out);
           }
         }
         render();
